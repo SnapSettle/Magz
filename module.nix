@@ -4,7 +4,6 @@ let
   cfg = config.services.magz;
   magzPkg = pkgs.callPackage ./package.nix { };
 
-  # Here we serialize the configuration directly into JSON syntax expected by main.go
   configFile = pkgs.writeText "magz.config.json" (builtins.toJSON {
     Port = cfg.port;
     AutoRefreshInterval = cfg.autoRefreshInterval;
@@ -20,7 +19,7 @@ in {
 
     port = lib.mkOption {
       type = lib.types.port;
-      default = 9091;
+      default = 8082;
       description = "The port the Magz server will listen on.";
     };
 
@@ -57,7 +56,7 @@ in {
 
     dataDir = lib.mkOption {
       type = lib.types.path;
-      default = "/var/lib/Magz";
+      default = "/var/lib/magz";
       description = "The database caching directory home folder on the state layer.";
     };
 
@@ -82,8 +81,6 @@ in {
   };
 
   config = lib.mkIf cfg.enable {
-    # Ensure our base operating system targets allow the application paths
-    # inside system boundaries by verifying configurations securely.
     assertions = [
       {
         assertion = cfg.libraryPaths != [];
@@ -97,7 +94,7 @@ in {
         group = cfg.group;
         extraGroups = cfg.extraGroups;
         home = cfg.dataDir;
-        createHome = false; # Handled reliably by systemd StateDirectory instead
+        createHome = false;
         description = "Magz service user daemon account";
       };
     };
@@ -106,36 +103,34 @@ in {
       magz = {};
     };
 
+    systemd.tmpfiles.rules = [
+      "d '${toString cfg.dataDir}' 0750 ${cfg.user} ${cfg.group} - -"
+    ];
+
     systemd.services.magz = {
       description = "Magz Media Server Daemon Engine";
       after = [ "network.target" ];
       wantedBy = [ "multi-user.target" ];
 
+      preStart = ''
+        ln -sf ${configFile} ${toString cfg.dataDir}/magz.config.json
+      '';
+
       serviceConfig = {
         ExecStart = "${magzPkg}/bin/magz";
         
-        # Explicit static user credentials mapping
         User = cfg.user;
         Group = cfg.group;
-
-        # This cleanly ensures that /var/lib/magz exists and is chown'ed to your custom user automatically
-        StateDirectory = "magz";
-        StateDirectoryMode = "0750";
         WorkingDirectory = cfg.dataDir;
         
-        # Sandboxing rules to limit system mutations
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        ReadWritePaths = [ cfg.dataDir ];
-        ReadOnlyPaths = cfg.libraryPaths;
+        StateDirectory = "magz";
+        StateDirectoryMode = "0750";
 
+        PrivateTmp = true;
+        
         Restart = "always";
+        RestartSec = "5s";
       };
-
-      # Safely link our generated config file directly inside our storage home context right before launch
-      preStart = ''
-        ln -sf ${configFile} ${cfg.dataDir}/magz.config.json
-      '';
     };
   };
 }

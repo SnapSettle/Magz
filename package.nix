@@ -1,7 +1,7 @@
-{ lib, stdenv, fetchurl }:
+{ lib, stdenv, fetchurl, makeWrapper, poppler-utils }:
 
 let
-  version = "0.0.1"; 
+  version = "0.0.4"; 
   owner = "snapsettle";
   repo = "magz";
 
@@ -15,12 +15,14 @@ stdenv.mkDerivation rec {
 
   src = fetchurl {
     inherit url;
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    hash = "sha256-VLAJRDo0pi7Og9hv7V5opHrUM2FPQDTNqynNPLxvnk8=";
   };
 
-  # Since the source is a pre-compiled binary, we don't need any build steps
   dontBuild = true;
   dontConfigure = true;
+  sourceRoot = ".";
+
+  nativeBuildInputs = [ makeWrapper ];
 
   installPhase = ''
     runHook preInstall
@@ -28,6 +30,7 @@ stdenv.mkDerivation rec {
     mkdir -p $out/bin
     cp magz $out/bin/
     chmod +x $out/bin/magz
+    wrapProgram $out/bin/magz --prefix PATH : ${lib.makeBinPath [ poppler-utils ]}
     
     runHook postInstall
   '';
